@@ -1,0 +1,51 @@
+name: Build Delta
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Allow HTTPS access to submodules
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          brew install mogenerator
+          mogenerator_path="$(command -v mogenerator)"
+          if [ "$mogenerator_path" != "/opt/homebrew/bin/mogenerator" ]; then
+            sudo mkdir -p /opt/homebrew/bin
+            sudo ln -sf "$mogenerator_path" /opt/homebrew/bin/mogenerator
+          fi
+
+      - name: Build Delta
+        run: |
+          xcodebuild \
+            -workspace Delta.xcworkspace \
+            -scheme Delta \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Delta-iOS
+          path: ${{ runner.temp }}/DerivedData/Build/Products/Release-iphoneos/Delta.app
+          if-no-files-found: error
+          retention-days: 7
